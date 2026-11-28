@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pill tracker</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pills">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday, calm, one-handed on a phone
+   IDEA a blister pack: each dose is a bubble you press through the foil
+   PICTURE today's strip of capsules, one row per course, tap to take
+   COLOUR white foil ground, ink, one colour per course (C orange, BP rose, B6 blue, D sun yellow)
+   TYPE Schibsted Grotesk 800 display + Schibsted Grotesk text
+   LAYOUT one column: title, day scroller, today's blister rows, course strips, settings */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101216);--ink:light-dark(#111216,#f1f2f4);--mute:light-dark(#62656e,#9a9ea8);--line:light-dark(#e4e5e9,#2a2d34);--foil:light-dark(#f3f4f6,#1a1c22);--foil2:light-dark(#e9eaee,#22252c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:640px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left,0px)) calc(32px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-right,0px))}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding-top:calc(20px + env(safe-area-inset-top,0px))}
+h1{font-size:34px;line-height:1.05;letter-spacing:-.02em;font-weight:800;margin:0}
+#sync{margin:0;font-size:13px;color:var(--mute);text-align:right}
+.strip{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x proximity;padding:16px 0 12px;margin:0 -16px;padding-inline:16px;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.chip{flex:none;scroll-snap-align:center;width:52px;padding:8px 0 9px;border:1.5px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);font:inherit;display:grid;justify-items:center;gap:2px;cursor:pointer}
+.chip small{font-size:13px;color:var(--mute);line-height:1}
+.chip b{font-size:19px;line-height:1.1;font-variant-numeric:tabular-nums}
+.chip i{display:block;width:28px;height:4px;border-radius:2px;background:linear-gradient(to right,var(--ink) var(--p),var(--line) 0)}
+.chip.today small{color:var(--ink);font-weight:700}
+.chip.sel{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip.sel small{color:var(--bg)}
+.chip.sel i{background:linear-gradient(to right,var(--bg) var(--p),color-mix(in srgb,var(--bg) 30%,transparent) 0)}
+.chip.done i{height:4px}
+.chip:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #2f6bff;outline-offset:2px}
+.dayhead{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin:8px 0 14px}
+.dayhead h2{margin:0;font-size:26px;line-height:1.1;font-weight:800;letter-spacing:-.01em}
+.dayhead p{margin:2px 0 0;color:var(--mute)}
+.count{text-align:right;white-space:nowrap}
+.count b{font-size:40px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+.count span{display:block;font-size:13px;color:var(--mute)}
+.todaybtn{border:1.5px solid var(--line);background:none;color:var(--ink);font:inherit;font-size:14px;border-radius:999px;padding:0 14px;min-height:36px;margin-top:6px;cursor:pointer}
+.pack{background:linear-gradient(160deg,var(--foil),var(--foil2));border-radius:22px;padding:6px;display:grid;gap:6px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--bg);border-radius:17px;padding:12px 12px 12px 16px;border-left:6px solid var(--c)}
+.row b{display:block;font-size:17px;line-height:1.2}
+.row span{display:block;font-size:13px;color:var(--mute)}
+.row.rest{opacity:.75}
+.pills{display:flex;gap:8px;flex:none}
+.pill{width:58px;height:44px;border-radius:22px;border:2px dashed color-mix(in srgb,var(--c) 70%,var(--line));background:radial-gradient(circle at 35% 30%,var(--bg),var(--foil2));cursor:pointer;padding:0;position:relative;color:#fff;font:inherit}
+.pill.on{border:2px solid var(--c);background:linear-gradient(90deg,var(--c) 50%,color-mix(in srgb,var(--c) 45%,#fff) 50%);box-shadow:inset 0 -3px 0 rgba(0,0,0,.15)}
+.pill.on::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:8px;border:3px solid #fff;border-top:0;border-right:0;transform:translate(-50%,-65%) rotate(-45deg)}
+.pill.pop{animation:pop .28s ease-out}
+@keyframes pop{0%{transform:scale(.8)}60%{transform:scale(1.08)}100%{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.pill.pop{animation:none}}
+.empty{background:var(--bg);border-radius:17px;padding:22px 16px;text-align:center;color:var(--mute)}
+.alldone{margin:10px 2px 0;font-weight:700}
+.later{margin:10px 2px 0;font-size:14px;color:var(--mute)}
+h3{font-size:20px;margin:32px 0 10px;font-weight:800}
+.course{padding:12px 0;border-top:1px solid var(--line)}
+.ch{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.ch b{font-size:16px}
+.ch span{font-size:13px;color:var(--mute);white-space:nowrap}
+.cells{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.cell{width:22px;height:22px;border-radius:7px;border:1.5px solid color-mix(in srgb,var(--c) 45%,var(--line));background:linear-gradient(to top,var(--c) var(--f),transparent 0);padding:0;cursor:pointer}
+.cell.full{background:var(--c);border-color:var(--c)}
+.cell.now{outline:2px solid var(--ink);outline-offset:1px}
+details{margin-top:28px;border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.set{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0}
+.set label{font-size:15px}
+input[type=date]{font:inherit;font-size:16px;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px}
+.reset{margin-top:12px;border:1.5px solid #e0245e;color:#e0245e;background:none;font:inherit;border-radius:12px;min-height:44px;padding:0 16px;cursor:pointer}
+.hint{font-size:13px;color:var(--mute);margin:8px 0 0}
+@media(max-width:380px){.pill{width:50px;height:40px}.row{padding-left:12px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top"><h1>Pills</h1><p id="sync">Saved on this phone</p></header>
+  <nav class="strip" id="strip" aria-label="Days"></nav>
+  <main>
+    <section id="day" aria-live="polite"></section>
+    <h3>Courses</h3>
+    <section id="courses"></section>
+    <details>
+      <summary>Change start dates</summary>
+      <div id="sets"></div>
+      <p class="hint">Ticks stay on the dates you made them.</p>
+      <button class="reset" id="reset" type="button">Clear all ticks</button>
+    </details>
+  </main>
+</div>
+<script>
+{
+const COURSES=[
+  {id:'c',name:'Vitamin C',start:'2026-11-26',days:14,every:1,per:1,col:'#ff7a1a'},
+  {id:'bp',name:'Blood pressure',start:'2026-11-26',days:30,every:1,per:1,col:'#e0245e'},
+  {id:'b6',name:'Vitamin B6',start:'2026-11-30',days:20,every:1,per:3,col:'#2f6bff'},
+  {id:'d',name:'Vitamin D',start:'2026-11-26',days:30,every:2,per:1,col:'#e8a800'}
+];
+const SEED=['c','bp'].flatMap(id=>['2026-11-26','2026-11-27','2026-11-28'].map(d=>id+'|'+d+'|0'));
+const SEED3=['d|2026-11-26|0','d|2026-11-28|0'];
+const LS='pill-tracker-offline-v1',RE=/^\d{4}-\d\d-\d\d$/,TK=/^[a-z0-9]+\|\d{4}-\d\d-\d\d\|\d$/;
+const P=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const K=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const add=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+const diff=(a,b)=>Math.round((b-a)/864e5);
+const fmt=(d,o)=>d.toLocaleDateString('en-GB',o);
+const clean=s=>{const o={ticks:{},starts:{},at:0};if(!s||typeof s!=='object')return o;
+  if(s.ticks&&typeof s.ticks==='object')for(const k of Object.keys(s.ticks))if(TK.test(k)&&s.ticks[k]===true)o.ticks[k]=true;
+  if(s.starts&&typeof s.starts==='object')for(const c of COURSES)if(RE.test(String(s.starts[c.id]||'')))o.starts[c.id]=s.starts[c.id];
+  o.at=Number(s.at)||0;
+  if(s.v!==2&&s.v!==3){for(const k of SEED)o.ticks[k]=true;delete o.starts.c;delete o.starts.bp}
+  if(s.v!==3){for(const k of SEED3)o.ticks[k]=true;delete o.starts.d}
+  o.v=3;
+  return o};
+let state=clean(null);
+try{state=clean(JSON.parse(localStorage.getItem(LS)))}catch(e){}
+let today=K(new Date()),sel=today,popKey=null,resetArm=false;
+const startOf=c=>P(state.starts[c.id]||c.start);
+const endOf=c=>add(startOf(c),c.days-1);
+function info(c,d){const i=diff(startOf(c),d);if(i<0||i>=c.days)return null;const pr=c.prior||0;return{i,dose:i%c.every===0,n:Math.floor(i/c.every)+1+pr,total:Math.ceil(c.days/c.every)+pr}}
+const tk=(c,dk,j)=>c.id+'|'+dk+'|'+j;
+const had=(c,dk)=>{let n=0;for(let j=0;j<c.per;j++)if(state.ticks[tk(c,dk,j)])n++;return n};
+function dayTotals(d){const dk=K(d);let need=0,have=0;for(const c of COURSES){const f=info(c,d);if(f&&f.dose){need+=c.per;have+=had(c,dk)}}return{need,have}}
+function rel(dk){const n=diff(P(today),P(dk));return n===0?'Today':n===1?'Tomorrow':n===-1?'Yesterday':fmt(P(dk),{weekday:'long'})}
+const $=id=>document.getElementById(id);
+
+function renderStrip(){
+  let a=null,b=null;for(const c of COURSES){const s=startOf(c),e=endOf(c);if(!a||s<a)a=s;if(!b||e>b)b=e}
+  const t=P(today);if(t<a)a=t;if(t>b)b=t;
+  const out=[];for(let d=a;d<=b;d=add(d,1)){const dk=K(d),{need,have}=dayTotals(d),p=need?Math.round(have/need*100):0;
+    out.push(`<button type="button" class="chip${dk===sel?' sel':''}${dk===today?' today':''}${need&&have===need?' done':''}" data-d="${dk}" style="--p:${p}%" aria-label="${fmt(d,{weekday:'long',day:'numeric',month:'long'})}, ${have} of ${need} taken"><small>${dk===today?'Today':fmt(d,{weekday:'short'})}</small><b>${d.getDate()}</b><i></i></button>`)}
+  $('strip').innerHTML=out.join('');
+}
+function renderDay(){
+  const d=P(sel),{need,have}=dayTotals(d),rows=[],later=[];
+  for(const c of COURSES){const f=info(c,d);
+    if(!f){const s=startOf(c);later.push(d<s?`${c.name} starts ${fmt(s,{weekday:'short',day:'numeric',month:'short'})}`:`${c.name} finished`);continue}
+    if(!f.dose){const nx=add(d,c.every-f.i%c.every);rows.push(`<div class="row rest" style="--c:${c.col}"><div><b>${c.name}</b><span>Rest day · next ${fmt(nx,{weekday:'short',day:'numeric'})}</span></div></div>`);continue}
+    const btn=[];for(let j=0;j<c.per;j++){const k=tk(c,sel,j),on=!!state.ticks[k];btn.push(`<button type="button" class="pill${on?' on':''}" data-t="${k}" aria-pressed="${on}" aria-label="${c.name} pill ${j+1}"></button>`)}
+    const lbl=c.every>1?`Dose ${f.n} of ${f.total}`:`Day ${f.i+1} of ${c.days}`;
+    rows.push(`<div class="row" style="--c:${c.col}"><div><b>${c.name}</b><span>${lbl}${c.per>1?' · '+c.per+' pills':''}</span></div><div class="pills">${btn.join('')}</div></div>`)}
+  const head=`<div class="dayhead"><div><h2>${rel(sel)}</h2><p>${fmt(d,{weekday:'long',day:'numeric',month:'long'})}</p>${sel!==today?'<button type="button" class="todaybtn" id="gotoday">Back to today</button>':''}</div>${need?`<div class="count"><b>${have}/${need}</b><span>pills taken</span></div>`:''}</div>`;
+  $('day').innerHTML=head+`<div class="pack">${rows.length?rows.join(''):'<div class="empty">No pills on this day</div>'}</div>`+(need&&have===need?'<p class="alldone">All done for this day.</p>':'')+(later.length?`<p class="later">${later.join(' · ')}</p>`:'');
+  if(popKey){const el=document.querySelector(`[data-t="${popKey}"]`);if(el&&el.classList.contains('on'))el.classList.add('pop');popKey=null}
+}
+function renderCourses(){
+  $('courses').innerHTML=COURSES.map(c=>{let done=c.prior||0;const total=Math.ceil(c.days/c.every)+done,cells=[];
+    for(let i=0;i<done;i++)cells.push(`<span class="cell full" aria-label="Taken earlier"></span>`);
+    for(let i=0;i<c.days;i+=c.every){const d=add(startOf(c),i),dk=K(d),h=had(c,dk);if(h===c.per)done++;
+      cells.push(`<button type="button" class="cell${h===c.per?' full':''}${dk===sel?' now':''}" style="--f:${Math.round(h/c.per*100)}%" data-d="${dk}" aria-label="${c.name}, ${fmt(d,{day:'numeric',month:'short'})}, ${h} of ${c.per}"></button>`)}
+    return `<div class="course" style="--c:${c.col}"><div class="ch"><b>${c.name}</b><span>${done} of ${total} ${c.every>1?'doses':'days'} · ends ${fmt(endOf(c),{day:'numeric',month:'short'})}</span></div><div class="cells">${cells.join('')}</div></div>`}).join('');
+}
+function renderSets(){$('sets').innerHTML=COURSES.map(c=>`<div class="set"><label for="s-${c.id}">${c.name}</label><input type="date" id="s-${c.id}" data-s="${c.id}" value="${K(startOf(c))}"></div>`).join('')}
+function render(){renderStrip();renderDay();renderCourses();const s=document.querySelector('.chip.sel');if(s)s.scrollIntoView({inline:'center',block:'nearest'})}
+
+let ref=null,timer=null,writing=false,again=false;
+const sync=t=>{$('sync').textContent=t};
+function commit(){state.at=Date.now();try{localStorage.setItem(LS,JSON.stringify(state))}catch(e){}}
+async function flush(){if(!ref)return;if(writing){again=true;return}writing=true;again=false;
+  try{await ref.set(JSON.parse(JSON.stringify(state)));sync('Synced to your account')}
+  catch(e){sync(e&&e.code==='quota_exceeded'?'Account storage full, saved on this phone':'Saved on this phone')}
+  writing=false;if(again)flush()}
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-t]');if(t){const k=t.dataset.t;if(state.ticks[k])delete state.ticks[k];else{state.ticks[k]=true;popKey=k}commit();renderStrip();renderDay();renderCourses();return}
+  const d=e.target.closest('[data-d]');if(d){sel=d.dataset.d;render();if(d.classList.contains('cell'))window.scrollTo({top:0,behavior:'smooth'});return}
+  if(e.target.id==='gotoday'){sel=today;render();return}
+  if(e.target.id==='reset'){const b=e.target;if(!resetArm){resetArm=true;b.textContent='Tap again to clear everything';setTimeout(()=>{resetArm=false;b.textContent='Clear all ticks'},3000);return}
+    resetArm=false;b.textContent='Clear all ticks';state.ticks={};commit();render()}
+});
+document.addEventListener('change',e=>{const s=e.target.dataset&&e.target.dataset.s;if(!s)return;const v=e.target.value;if(RE.test(v)){state.starts[s]=v;commit();render()}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;const n=K(new Date());if(n!==today){if(sel===today)sel=n;today=n;render()}});
+
+renderSets();render();
+
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
